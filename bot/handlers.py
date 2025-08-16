@@ -324,8 +324,17 @@ class BotHandlers:
                 self._handle_subscription_check(call)
             elif call.data.startswith('admin_'):
                 self._handle_admin_callback(call)
+            elif call.data.startswith('bot_'):
+                self._handle_bot_control_callback(call)
+            elif call.data.startswith('sub_'):
+                self._handle_subscription_callback(call)
+            elif call.data.startswith('msg_'):
+                self._handle_message_edit_callback(call)
+            elif call.data.startswith('channel_'):
+                self._handle_channel_callback(call)
             else:
-                self.bot.answer_callback_query(call.id, "Unknown command")
+                logger.warning(f"Unknown callback data: {call.data}")
+                self.bot.answer_callback_query(call.id, "أمر غير معروف")
                 
         except Exception as e:
             logger.error(f"Error handling callback query: {e}")
