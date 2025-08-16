@@ -10,6 +10,7 @@ import telebot
 from telebot import types
 from bot.downloader import VideoDownloader
 from bot.utils import is_supported_url, get_user_language, cleanup_file, format_file_size
+from bot.settings import bot_settings
 from config import Config
 from datetime import datetime, timedelta
 
@@ -33,11 +34,8 @@ class BotHandlers:
         self.subscribed_users = set()
         self.waiting_for_channel_change = {}
         self.waiting_for_message_edit = {}
-        self.bot_settings = {
-            'maintenance_mode': Config.MAINTENANCE_MODE,
-            'subscription_required': Config.SUBSCRIPTION_REQUIRED,
-            'status': Config.BOT_STATUS
-        }
+        # Use dynamic settings
+        self.bot_settings = bot_settings
     
     def start_command(self, message):
         """Handle /start command"""
@@ -45,12 +43,12 @@ class BotHandlers:
         user_lang = get_user_language(message.from_user)
         
         # Check maintenance mode
-        if self.bot_settings['maintenance_mode'] and user_id != Config.ADMIN_USER_ID:
+        if self.bot_settings.get('maintenance_mode', False) and user_id != Config.ADMIN_USER_ID:
             self.bot.reply_to(message, Config.MESSAGES['maintenance_enabled'][user_lang])
             return
         
         # Check channel subscription first
-        if self.bot_settings['subscription_required'] and not self._check_user_subscription(user_id):
+        if self.bot_settings.get('subscription_required', True) and not self._check_user_subscription(user_id):
             self._show_subscription_required(message)
             return
         
@@ -119,7 +117,7 @@ class BotHandlers:
                 return
         
         # Check maintenance mode
-        if self.bot_settings['maintenance_mode'] and user_id != Config.ADMIN_USER_ID:
+        if self.bot_settings.get('maintenance_mode', False) and user_id != Config.ADMIN_USER_ID:
             user_lang = get_user_language(message.from_user)
             self.bot.reply_to(message, Config.MESSAGES['maintenance_enabled'][user_lang])
             return
@@ -129,7 +127,7 @@ class BotHandlers:
             return
         
         # Check channel subscription
-        if self.bot_settings['subscription_required'] and not self._check_user_subscription(user_id):
+        if self.bot_settings.get('subscription_required', True) and not self._check_user_subscription(user_id):
             self._show_subscription_required(message)
             return
             
@@ -393,7 +391,8 @@ class BotHandlers:
             
             # Check with Telegram API
             try:
-                member = self.bot.get_chat_member(Config.REQUIRED_CHANNEL, user_id)
+                required_channel = self.bot_settings.get('required_channel', Config.REQUIRED_CHANNEL)
+                member = self.bot.get_chat_member(required_channel, user_id)
                 if member.status in ['member', 'administrator', 'creator']:
                     self.subscribed_users.add(user_id)
                     return True
@@ -414,9 +413,10 @@ class BotHandlers:
         keyboard = types.InlineKeyboardMarkup(row_width=1)
         
         # Join channel button
+        required_channel = self.bot_settings.get('required_channel', Config.REQUIRED_CHANNEL)
         join_btn = types.InlineKeyboardButton(
             Config.MESSAGES['join_channel'][user_lang],
-            url=f"https://t.me/{Config.REQUIRED_CHANNEL.replace('@', '')}"
+            url=f"https://t.me/{required_channel.replace('@', '')}"
         )
         
         # Check subscription button
@@ -428,8 +428,9 @@ class BotHandlers:
         keyboard.add(join_btn)
         keyboard.add(check_btn)
         
+        required_channel = self.bot_settings.get('required_channel', Config.REQUIRED_CHANNEL)
         text = Config.MESSAGES['channel_subscription_required'][user_lang].format(
-            channel=Config.REQUIRED_CHANNEL
+            channel=required_channel
         )
         
         self.bot.reply_to(message, text, reply_markup=keyboard)
@@ -828,8 +829,8 @@ class BotHandlers:
             self.bot.reply_to(message, "❌ تنسيق القناة غير صحيح. استخدم @channelname أو -100XXXXXXXXX")
             return
         
-        # Update channel
-        Config.REQUIRED_CHANNEL = new_channel
+        # Update channel in dynamic settings
+        self.bot_settings.update_channel(new_channel)
         user_lang = get_user_language(message.from_user)
         success_text = Config.MESSAGES['channel_updated'][user_lang].format(channel=new_channel)
         self.bot.reply_to(message, success_text)
@@ -862,7 +863,7 @@ class BotHandlers:
         user_lang = get_user_language(call.from_user)
         
         # Get current status
-        status = Config.MESSAGES['maintenance'][user_lang] if self.bot_settings['maintenance_mode'] else Config.MESSAGES['online'][user_lang]
+        status = Config.MESSAGES['maintenance'][user_lang] if self.bot_settings.get('maintenance_mode', False) else Config.MESSAGES['online'][user_lang]
         total_downloads = self.stats['videos_downloaded'] + self.stats['audio_downloaded']
         active_users = len(self.stats['users'])
         
@@ -913,10 +914,10 @@ class BotHandlers:
         user_lang = get_user_language(call.from_user)
         
         subscribed_count = len(self.subscribed_users)
-        bypass_status = Config.MESSAGES['disabled'][user_lang] if self.bot_settings['subscription_required'] else Config.MESSAGES['enabled'][user_lang]
+        bypass_status = Config.MESSAGES['disabled'][user_lang] if self.bot_settings.get('subscription_required', True) else Config.MESSAGES['enabled'][user_lang]
         
         text = Config.MESSAGES['subscription_management'][user_lang].format(
-            channel=Config.REQUIRED_CHANNEL,
+            channel=self.bot_settings.get('required_channel', Config.REQUIRED_CHANNEL),
             subscribed=subscribed_count,
             bypass=bypass_status
         )
@@ -1005,11 +1006,11 @@ class BotHandlers:
         """Show channel settings panel"""
         user_lang = get_user_language(call.from_user)
         
-        check_enabled = Config.MESSAGES['yes'][user_lang] if self.bot_settings['subscription_required'] else Config.MESSAGES['no'][user_lang]
+        check_enabled = Config.MESSAGES['yes'][user_lang] if self.bot_settings.get('subscription_required', True) else Config.MESSAGES['no'][user_lang]
         
         text = Config.MESSAGES['channel_settings'][user_lang].format(
-            channel=Config.REQUIRED_CHANNEL,
-            name=Config.REQUIRED_CHANNEL_NAME,
+            channel=self.bot_settings.get('required_channel', Config.REQUIRED_CHANNEL),
+            name=self.bot_settings.get('required_channel_name', Config.REQUIRED_CHANNEL_NAME),
             check_enabled=check_enabled
         )
         
@@ -1056,8 +1057,8 @@ class BotHandlers:
             self.bot.answer_callback_query(call.id, Config.MESSAGES['bot_restarted'][user_lang])
             # Note: Actual restart would require external process management
         elif call.data == 'bot_maintenance':
-            self.bot_settings['maintenance_mode'] = not self.bot_settings['maintenance_mode']
-            if self.bot_settings['maintenance_mode']:
+            new_mode = self.bot_settings.toggle_maintenance()
+            if new_mode:
                 message = Config.MESSAGES['maintenance_enabled'][user_lang]
             else:
                 message = Config.MESSAGES['maintenance_disabled'][user_lang]
@@ -1099,8 +1100,8 @@ class BotHandlers:
             
             self.bot.answer_callback_query(call.id)
         elif call.data == 'sub_toggle':
-            self.bot_settings['subscription_required'] = not self.bot_settings['subscription_required']
-            status = Config.MESSAGES['enabled'][user_lang] if self.bot_settings['subscription_required'] else Config.MESSAGES['disabled'][user_lang]
+            new_status = self.bot_settings.toggle_subscription_required()
+            status = Config.MESSAGES['enabled'][user_lang] if new_status else Config.MESSAGES['disabled'][user_lang]
             message = Config.MESSAGES['subscription_toggled'][user_lang].format(status=status)
             self.bot.answer_callback_query(call.id, message)
             self._show_subscription_management(call)  # Refresh the panel
@@ -1178,13 +1179,15 @@ class BotHandlers:
             self.bot.answer_callback_query(call.id)
         elif call.data == 'channel_test':
             try:
-                chat = self.bot.get_chat(Config.REQUIRED_CHANNEL)
+                required_channel = self.bot_settings.get('required_channel', Config.REQUIRED_CHANNEL)
+                chat = self.bot.get_chat(required_channel)
                 self.bot.answer_callback_query(call.id, f"✅ القناة متاحة: {chat.title}")
             except Exception as e:
                 self.bot.answer_callback_query(call.id, f"❌ خطأ في الوصول للقناة: {str(e)}")
         elif call.data == 'channel_members':
             try:
-                member_count = self.bot.get_chat_member_count(Config.REQUIRED_CHANNEL)
+                required_channel = self.bot_settings.get('required_channel', Config.REQUIRED_CHANNEL)
+                member_count = self.bot.get_chat_member_count(required_channel)
                 self.bot.answer_callback_query(call.id, f"👥 عدد الأعضاء: {member_count}")
             except Exception as e:
                 self.bot.answer_callback_query(call.id, f"❌ لا يمكن عرض الأعضاء: {str(e)}")
