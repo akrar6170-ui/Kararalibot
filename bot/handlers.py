@@ -142,8 +142,8 @@ class BotHandlers:
             
         message_text = message.text
         
-        # Extract URLs from message
-        url_pattern = r'http[s]?://(?:[a-zA-Z]|[0-9]|[$-_@.&+]|[!*\\(\\),]|(?:%[0-9a-fA-F][0-9a-fA-F]))+'
+        # Extract URLs from message - improved pattern
+        url_pattern = r'https?://[^\s]+'
         urls = re.findall(url_pattern, message_text)
         
         if urls:
