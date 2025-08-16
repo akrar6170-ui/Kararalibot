@@ -110,47 +110,68 @@ class BotHandlers:
         """Handle direct URL messages and other text"""
         user_id = message.from_user.id
         
+        logger.info(f"Processing message from user {user_id}: {message.text[:50] if message.text else 'No text'}...")
+        
         # Check for admin waiting states
         if user_id == Config.ADMIN_USER_ID:
             # Check for broadcast reply
             if user_id in self.waiting_for_broadcast:
+                logger.info(f"Admin {user_id} in broadcast mode")
                 self._process_broadcast(message)
                 return
             # Check for channel change reply
             if user_id in self.waiting_for_channel_change:
+                logger.info(f"Admin {user_id} changing channel")
                 self._process_channel_change(message)
                 return
             # Check for message edit reply
             if user_id in self.waiting_for_message_edit:
+                logger.info(f"Admin {user_id} editing message")
                 self._process_message_edit(message)
                 return
         
         # Check maintenance mode
         if self.bot_settings.get('maintenance_mode', False) and user_id != Config.ADMIN_USER_ID:
+            logger.info(f"User {user_id} blocked by maintenance mode")
             user_lang = get_user_language(message.from_user)
             self.bot.reply_to(message, Config.MESSAGES['maintenance_enabled'][user_lang])
             return
         
         # Skip if it's a command
-        if message.text.startswith('/'):
+        if message.text and message.text.startswith('/'):
+            logger.info(f"Skipping command message from user {user_id}")
             return
         
         # Check channel subscription
-        if self.bot_settings.get('subscription_required', True) and not self._check_user_subscription(user_id):
+        subscription_required = self.bot_settings.get('subscription_required', True)
+        is_subscribed = self._check_user_subscription(user_id)
+        logger.info(f"User {user_id}: subscription_required={subscription_required}, is_subscribed={is_subscribed}")
+        
+        if subscription_required and not is_subscribed:
+            logger.info(f"User {user_id} not subscribed, showing subscription message")
             self._show_subscription_required(message)
             return
             
-        message_text = message.text
+        message_text = message.text or ""
         
         # Extract URLs from message - improved pattern
         url_pattern = r'https?://[^\s]+'
         urls = re.findall(url_pattern, message_text)
+        logger.info(f"Found {len(urls)} URLs in message: {urls}")
         
         if urls:
-            # Show format selection for the first URL found
-            self._show_format_selection(message, urls[0])
+            url = urls[0]
+            if is_supported_url(url):
+                logger.info(f"Processing supported URL: {url}")
+                # Show format selection for the first URL found
+                self._show_format_selection(message, url)
+            else:
+                logger.info(f"Unsupported URL: {url}")
+                user_lang = get_user_language(message.from_user)
+                self.bot.reply_to(message, Config.MESSAGES['error_invalid_url'][user_lang])
         else:
             # Not a URL message, ignore
+            logger.info(f"No URLs found in message from user {user_id}")
             pass
     
     def _download_video(self, message, url: str, audio_only: bool = False):
