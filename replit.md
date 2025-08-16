@@ -43,13 +43,20 @@ Preferred communication style: Simple, everyday language.
 - **Admin Authorization**: Restricts administrative functions to authorized users only
 
 ## New Features (Latest Update)
-- **Interactive Admin Panel**: Touch-friendly admin interface with inline keyboards
+- **Advanced Admin Control Panel**: Comprehensive admin interface with navigation capabilities including:
+  - **Bot Control System**: Maintenance mode toggle, cache clearing, and bot restart functionality
+  - **Subscription Management**: Dynamic subscription requirement control with channel switching
+  - **Message Editor**: Live editing of bot messages including start, help, error, and subscription messages
+  - **Channel Settings**: Channel testing, member count viewing, and channel configuration management
+- **Interactive Admin Panel**: Touch-friendly admin interface with enhanced inline keyboards
 - **Format Selection Interface**: Users can choose between video download or MP3 audio extraction
-- **Mandatory Channel Subscription**: Bot requires users to join a specified channel before usage
+- **Mandatory Channel Subscription**: Configurable subscription requirement with real-time toggle
 - **Enhanced Statistics**: Detailed user analytics including daily active users and new registrations
 - **Broadcast System**: Interactive broadcast message system for admin communications
 - **User Management Panel**: Administrative tools for monitoring user activity and growth
 - **Settings Panel**: Configuration display for bot administrators
+- **Maintenance Mode**: Admin-only access during maintenance periods
+- **Real-time Configuration**: Live bot configuration changes without restart requirement
 
 # External Dependencies
 

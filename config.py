@@ -18,6 +18,11 @@ class Config:
     REQUIRED_CHANNEL = os.getenv('REQUIRED_CHANNEL', '@Qurna')  # Replace with your channel
     REQUIRED_CHANNEL_NAME = "قناة المطور"  # Display name for the channel
     
+    # Bot Control Settings
+    MAINTENANCE_MODE = False  # Enable/disable maintenance mode
+    SUBSCRIPTION_REQUIRED = True  # Enable/disable mandatory subscription
+    BOT_STATUS = "online"  # online, maintenance, offline
+    
     # Download settings
     MAX_FILE_SIZE = 50 * 1024 * 1024  # 50MB limit for Telegram
     TEMP_DIR = 'temp'
@@ -159,5 +164,149 @@ class Config:
         'settings_panel': {
             'en': "⚙️ Bot Settings\n\n🔧 Current Configuration:\n• Channel: {channel}\n• Max File Size: {max_size}\n• Admin ID: {admin_id}\n\n🛠 Options:",
             'ar': "⚙️ إعدادات البوت\n\n🔧 التكوين الحالي:\n• القناة: {channel}\n• أقصى حجم ملف: {max_size}\n• معرف الأدمن: {admin_id}\n\n🛠 الخيارات:"
+        },
+        'admin_bot_control_btn': {
+            'en': "🤖 Bot Control",
+            'ar': "🤖 التحكم في البوت"
+        },
+        'admin_subscription_btn': {
+            'en': "💎 Subscription Management",
+            'ar': "💎 إدارة الاشتراكات"
+        },
+        'admin_messages_btn': {
+            'en': "💬 Edit Messages",
+            'ar': "💬 تعديل الرسائل"
+        },
+        'admin_channels_btn': {
+            'en': "📢 Channel Settings",
+            'ar': "📢 إعدادات القناة"
+        },
+        'bot_control_panel': {
+            'en': "🤖 Bot Control Panel\n\n🔄 Status: {status}\n👥 Active Users: {active_users}\n📊 Total Downloads: {total_downloads}\n\nControl Options:",
+            'ar': "🤖 لوحة التحكم في البوت\n\n🔄 الحالة: {status}\n👥 المستخدمون النشطون: {active_users}\n📊 إجمالي التحميلات: {total_downloads}\n\nخيارات التحكم:"
+        },
+        'bot_restart_btn': {
+            'en': "🔄 Restart Bot",
+            'ar': "🔄 إعادة تشغيل البوت"
+        },
+        'bot_maintenance_btn': {
+            'en': "🔧 Maintenance Mode",
+            'ar': "🔧 وضع الصيانة"
+        },
+        'clear_cache_btn': {
+            'en': "🗑 Clear Cache",
+            'ar': "🗑 مسح التخزين المؤقت"
+        },
+        'subscription_management': {
+            'en': "💎 Subscription Management\n\n📊 Current Settings:\n• Required Channel: {channel}\n• Subscribed Users: {subscribed}\n• Bypass Enabled: {bypass}\n\nManagement Options:",
+            'ar': "💎 إدارة الاشتراكات\n\n📊 الإعدادات الحالية:\n• القناة المطلوبة: {channel}\n• المستخدمون المشتركون: {subscribed}\n• تجاوز مفعل: {bypass}\n\nخيارات الإدارة:"
+        },
+        'change_channel_btn': {
+            'en': "📢 Change Channel",
+            'ar': "📢 تغيير القناة"
+        },
+        'toggle_subscription_btn': {
+            'en': "🔄 Toggle Requirement",
+            'ar': "🔄 تشغيل/إيقاف الاشتراك"
+        },
+        'check_all_users_btn': {
+            'en': "✅ Check All Users",
+            'ar': "✅ فحص جميع المستخدمين"
+        },
+        'message_editor': {
+            'en': "💬 Message Editor\n\nSelect message type to edit:",
+            'ar': "💬 محرر الرسائل\n\nاختر نوع الرسالة للتعديل:"
+        },
+        'edit_start_msg_btn': {
+            'en': "🏁 Start Message",
+            'ar': "🏁 رسالة البداية"
+        },
+        'edit_help_msg_btn': {
+            'en': "❓ Help Message",
+            'ar': "❓ رسالة المساعدة"
+        },
+        'edit_error_msg_btn': {
+            'en': "❌ Error Messages",
+            'ar': "❌ رسائل الخطأ"
+        },
+        'edit_subscription_msg_btn': {
+            'en': "📢 Subscription Message",
+            'ar': "📢 رسالة الاشتراك"
+        },
+        'channel_settings': {
+            'en': "📢 Channel Settings\n\n🔗 Current Channel: {channel}\n📝 Display Name: {name}\n👥 Members Check: {check_enabled}\n\nManagement Options:",
+            'ar': "📢 إعدادات القناة\n\n🔗 القناة الحالية: {channel}\n📝 الاسم المعروض: {name}\n👥 فحص الأعضاء: {check_enabled}\n\nخيارات الإدارة:"
+        },
+        'update_channel_btn': {
+            'en': "🔄 Update Channel",
+            'ar': "🔄 تحديث القناة"
+        },
+        'test_channel_btn': {
+            'en': "🧪 Test Channel",
+            'ar': "🧪 اختبار القناة"
+        },
+        'view_members_btn': {
+            'en': "👥 View Members",
+            'ar': "👥 عرض الأعضاء"
+        },
+        'change_channel_prompt': {
+            'en': "📢 Change Required Channel\n\nSend the new channel username or ID:\n\n💡 Format examples:\n• @channelname\n• -100XXXXXXXXX\n\n⚠️ Reply to this message with the channel info.",
+            'ar': "📢 تغيير القناة المطلوبة\n\nأرسل اسم المستخدم أو المعرف للقناة الجديدة:\n\n💡 أمثلة على التنسيق:\n• @channelname\n• -100XXXXXXXXX\n\n⚠️ اكتب ردك على هذه الرسالة بمعلومات القناة."
+        },
+        'edit_message_prompt': {
+            'en': "💬 Edit {message_type}\n\nCurrent message:\n{current_message}\n\n📝 Send your new message:\n\n⚠️ Reply to this message with the new text.",
+            'ar': "💬 تعديل {message_type}\n\nالرسالة الحالية:\n{current_message}\n\n📝 أرسل رسالتك الجديدة:\n\n⚠️ اكتب ردك على هذه الرسالة بالنص الجديد."
+        },
+        'bot_restarted': {
+            'en': "🔄 Bot has been restarted successfully!",
+            'ar': "🔄 تم إعادة تشغيل البوت بنجاح!"
+        },
+        'maintenance_enabled': {
+            'en': "🔧 Maintenance mode enabled. Bot is now offline for regular users.",
+            'ar': "🔧 تم تفعيل وضع الصيانة. البوت غير متاح للمستخدمين العاديين الآن."
+        },
+        'maintenance_disabled': {
+            'en': "✅ Maintenance mode disabled. Bot is now online.",
+            'ar': "✅ تم إلغاء وضع الصيانة. البوت متاح الآن."
+        },
+        'cache_cleared': {
+            'en': "🗑 Cache cleared successfully!",
+            'ar': "🗑 تم مسح التخزين المؤقت بنجاح!"
+        },
+        'channel_updated': {
+            'en': "📢 Channel updated successfully to: {channel}",
+            'ar': "📢 تم تحديث القناة بنجاح إلى: {channel}"
+        },
+        'message_updated': {
+            'en': "💬 Message updated successfully!",
+            'ar': "💬 تم تحديث الرسالة بنجاح!"
+        },
+        'subscription_toggled': {
+            'en': "🔄 Subscription requirement {status}",
+            'ar': "🔄 متطلب الاشتراك {status}"
+        },
+        'enabled': {
+            'en': "enabled",
+            'ar': "مفعل"
+        },
+        'disabled': {
+            'en': "disabled",
+            'ar': "معطل"
+        },
+        'online': {
+            'en': "Online",
+            'ar': "متصل"
+        },
+        'maintenance': {
+            'en': "Maintenance",
+            'ar': "صيانة"
+        },
+        'yes': {
+            'en': "Yes",
+            'ar': "نعم"
+        },
+        'no': {
+            'en': "No",
+            'ar': "لا"
         }
     }

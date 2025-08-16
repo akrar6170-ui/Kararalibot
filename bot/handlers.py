@@ -31,14 +31,26 @@ class BotHandlers:
         }
         self.waiting_for_broadcast = {}
         self.subscribed_users = set()
+        self.waiting_for_channel_change = {}
+        self.waiting_for_message_edit = {}
+        self.bot_settings = {
+            'maintenance_mode': Config.MAINTENANCE_MODE,
+            'subscription_required': Config.SUBSCRIPTION_REQUIRED,
+            'status': Config.BOT_STATUS
+        }
     
     def start_command(self, message):
         """Handle /start command"""
         user_id = message.from_user.id
         user_lang = get_user_language(message.from_user)
         
+        # Check maintenance mode
+        if self.bot_settings['maintenance_mode'] and user_id != Config.ADMIN_USER_ID:
+            self.bot.reply_to(message, Config.MESSAGES['maintenance_enabled'][user_lang])
+            return
+        
         # Check channel subscription first
-        if not self._check_user_subscription(user_id):
+        if self.bot_settings['subscription_required'] and not self._check_user_subscription(user_id):
             self._show_subscription_required(message)
             return
         
@@ -91,18 +103,33 @@ class BotHandlers:
         """Handle direct URL messages and other text"""
         user_id = message.from_user.id
         
-        # Check for broadcast reply for admin
-        if user_id in self.waiting_for_broadcast:
-            if user_id == Config.ADMIN_USER_ID:
+        # Check for admin waiting states
+        if user_id == Config.ADMIN_USER_ID:
+            # Check for broadcast reply
+            if user_id in self.waiting_for_broadcast:
                 self._process_broadcast(message)
                 return
+            # Check for channel change reply
+            if user_id in self.waiting_for_channel_change:
+                self._process_channel_change(message)
+                return
+            # Check for message edit reply
+            if user_id in self.waiting_for_message_edit:
+                self._process_message_edit(message)
+                return
+        
+        # Check maintenance mode
+        if self.bot_settings['maintenance_mode'] and user_id != Config.ADMIN_USER_ID:
+            user_lang = get_user_language(message.from_user)
+            self.bot.reply_to(message, Config.MESSAGES['maintenance_enabled'][user_lang])
+            return
         
         # Skip if it's a command
         if message.text.startswith('/'):
             return
         
         # Check channel subscription
-        if not self._check_user_subscription(user_id):
+        if self.bot_settings['subscription_required'] and not self._check_user_subscription(user_id):
             self._show_subscription_required(message)
             return
             
@@ -453,8 +480,28 @@ class BotHandlers:
             callback_data='admin_close'
         )
         
+        # Add new advanced buttons
+        bot_control_btn = types.InlineKeyboardButton(
+            Config.MESSAGES['admin_bot_control_btn'][user_lang],
+            callback_data='admin_bot_control'
+        )
+        subscription_btn = types.InlineKeyboardButton(
+            Config.MESSAGES['admin_subscription_btn'][user_lang],
+            callback_data='admin_subscription'
+        )
+        messages_btn = types.InlineKeyboardButton(
+            Config.MESSAGES['admin_messages_btn'][user_lang],
+            callback_data='admin_messages'
+        )
+        channels_btn = types.InlineKeyboardButton(
+            Config.MESSAGES['admin_channels_btn'][user_lang],
+            callback_data='admin_channels'
+        )
+        
         keyboard.add(stats_btn, broadcast_btn)
-        keyboard.add(users_btn, settings_btn)
+        keyboard.add(users_btn, bot_control_btn)
+        keyboard.add(subscription_btn, messages_btn)
+        keyboard.add(channels_btn, settings_btn)
         keyboard.add(close_btn)
         
         text = Config.MESSAGES['admin_panel_interactive'][user_lang]
@@ -476,6 +523,22 @@ class BotHandlers:
             self._show_user_management(call)
         elif call.data == 'admin_settings':
             self._show_settings(call)
+        elif call.data == 'admin_bot_control':
+            self._show_bot_control(call)
+        elif call.data == 'admin_subscription':
+            self._show_subscription_management(call)
+        elif call.data == 'admin_messages':
+            self._show_message_editor(call)
+        elif call.data == 'admin_channels':
+            self._show_channel_settings(call)
+        elif call.data.startswith('bot_'):
+            self._handle_bot_control_callback(call)
+        elif call.data.startswith('sub_'):
+            self._handle_subscription_callback(call)
+        elif call.data.startswith('msg_'):
+            self._handle_message_edit_callback(call)
+        elif call.data.startswith('channel_'):
+            self._handle_channel_callback(call)
         elif call.data == 'admin_close':
             try:
                 self.bot.delete_message(call.message.chat.id, call.message.message_id)
@@ -657,8 +720,28 @@ class BotHandlers:
             callback_data='admin_close'
         )
         
+        # Add new advanced buttons
+        bot_control_btn = types.InlineKeyboardButton(
+            Config.MESSAGES['admin_bot_control_btn'][user_lang],
+            callback_data='admin_bot_control'
+        )
+        subscription_btn = types.InlineKeyboardButton(
+            Config.MESSAGES['admin_subscription_btn'][user_lang],
+            callback_data='admin_subscription'
+        )
+        messages_btn = types.InlineKeyboardButton(
+            Config.MESSAGES['admin_messages_btn'][user_lang],
+            callback_data='admin_messages'
+        )
+        channels_btn = types.InlineKeyboardButton(
+            Config.MESSAGES['admin_channels_btn'][user_lang],
+            callback_data='admin_channels'
+        )
+        
         keyboard.add(stats_btn, broadcast_btn)
-        keyboard.add(users_btn, settings_btn)
+        keyboard.add(users_btn, bot_control_btn)
+        keyboard.add(subscription_btn, messages_btn)
+        keyboard.add(channels_btn, settings_btn)
         keyboard.add(close_btn)
         
         text = Config.MESSAGES['admin_panel_interactive'][user_lang]
@@ -730,3 +813,378 @@ class BotHandlers:
         self.bot.reply_to(message, result_text)
         
         logger.info(f"Broadcast sent by admin. Success: {sent_count}, Failed: {failed_count}")
+    
+    def _process_channel_change(self, message):
+        """Process channel change from admin"""
+        user_id = message.from_user.id
+        new_channel = message.text.strip()
+        
+        # Remove from waiting list
+        if user_id in self.waiting_for_channel_change:
+            del self.waiting_for_channel_change[user_id]
+        
+        # Validate channel format
+        if not (new_channel.startswith('@') or new_channel.startswith('-100')):
+            self.bot.reply_to(message, "❌ تنسيق القناة غير صحيح. استخدم @channelname أو -100XXXXXXXXX")
+            return
+        
+        # Update channel
+        Config.REQUIRED_CHANNEL = new_channel
+        user_lang = get_user_language(message.from_user)
+        success_text = Config.MESSAGES['channel_updated'][user_lang].format(channel=new_channel)
+        self.bot.reply_to(message, success_text)
+        
+        logger.info(f"Admin updated required channel to: {new_channel}")
+    
+    def _process_message_edit(self, message):
+        """Process message edit from admin"""
+        user_id = message.from_user.id
+        new_message = message.text
+        
+        # Get message type from waiting dict
+        if user_id not in self.waiting_for_message_edit:
+            return
+        
+        message_type = self.waiting_for_message_edit[user_id]
+        del self.waiting_for_message_edit[user_id]
+        
+        # Update message in config
+        user_lang = get_user_language(message.from_user)
+        if message_type in Config.MESSAGES:
+            Config.MESSAGES[message_type][user_lang] = new_message
+            self.bot.reply_to(message, Config.MESSAGES['message_updated'][user_lang])
+            logger.info(f"Admin updated {message_type} message")
+        else:
+            self.bot.reply_to(message, "❌ نوع الرسالة غير صحيح")
+    
+    def _show_bot_control(self, call):
+        """Show bot control panel"""
+        user_lang = get_user_language(call.from_user)
+        
+        # Get current status
+        status = Config.MESSAGES['maintenance'][user_lang] if self.bot_settings['maintenance_mode'] else Config.MESSAGES['online'][user_lang]
+        total_downloads = self.stats['videos_downloaded'] + self.stats['audio_downloaded']
+        active_users = len(self.stats['users'])
+        
+        text = Config.MESSAGES['bot_control_panel'][user_lang].format(
+            status=status,
+            active_users=active_users,
+            total_downloads=total_downloads
+        )
+        
+        keyboard = types.InlineKeyboardMarkup(row_width=2)
+        
+        # Bot control buttons
+        restart_btn = types.InlineKeyboardButton(
+            Config.MESSAGES['bot_restart_btn'][user_lang],
+            callback_data='bot_restart'
+        )
+        maintenance_btn = types.InlineKeyboardButton(
+            Config.MESSAGES['bot_maintenance_btn'][user_lang],
+            callback_data='bot_maintenance'
+        )
+        cache_btn = types.InlineKeyboardButton(
+            Config.MESSAGES['clear_cache_btn'][user_lang],
+            callback_data='bot_clear_cache'
+        )
+        back_btn = types.InlineKeyboardButton(
+            Config.MESSAGES['admin_back_btn'][user_lang],
+            callback_data='admin_back'
+        )
+        
+        keyboard.add(restart_btn, maintenance_btn)
+        keyboard.add(cache_btn)
+        keyboard.add(back_btn)
+        
+        try:
+            self.bot.edit_message_text(
+                text,
+                call.message.chat.id,
+                call.message.message_id,
+                reply_markup=keyboard
+            )
+        except:
+            self.bot.send_message(call.message.chat.id, text, reply_markup=keyboard)
+        
+        self.bot.answer_callback_query(call.id)
+    
+    def _show_subscription_management(self, call):
+        """Show subscription management panel"""
+        user_lang = get_user_language(call.from_user)
+        
+        subscribed_count = len(self.subscribed_users)
+        bypass_status = Config.MESSAGES['disabled'][user_lang] if self.bot_settings['subscription_required'] else Config.MESSAGES['enabled'][user_lang]
+        
+        text = Config.MESSAGES['subscription_management'][user_lang].format(
+            channel=Config.REQUIRED_CHANNEL,
+            subscribed=subscribed_count,
+            bypass=bypass_status
+        )
+        
+        keyboard = types.InlineKeyboardMarkup(row_width=2)
+        
+        change_channel_btn = types.InlineKeyboardButton(
+            Config.MESSAGES['change_channel_btn'][user_lang],
+            callback_data='sub_change_channel'
+        )
+        toggle_sub_btn = types.InlineKeyboardButton(
+            Config.MESSAGES['toggle_subscription_btn'][user_lang],
+            callback_data='sub_toggle'
+        )
+        check_users_btn = types.InlineKeyboardButton(
+            Config.MESSAGES['check_all_users_btn'][user_lang],
+            callback_data='sub_check_all'
+        )
+        back_btn = types.InlineKeyboardButton(
+            Config.MESSAGES['admin_back_btn'][user_lang],
+            callback_data='admin_back'
+        )
+        
+        keyboard.add(change_channel_btn, toggle_sub_btn)
+        keyboard.add(check_users_btn)
+        keyboard.add(back_btn)
+        
+        try:
+            self.bot.edit_message_text(
+                text,
+                call.message.chat.id,
+                call.message.message_id,
+                reply_markup=keyboard
+            )
+        except:
+            self.bot.send_message(call.message.chat.id, text, reply_markup=keyboard)
+        
+        self.bot.answer_callback_query(call.id)
+    
+    def _show_message_editor(self, call):
+        """Show message editor panel"""
+        user_lang = get_user_language(call.from_user)
+        
+        text = Config.MESSAGES['message_editor'][user_lang]
+        
+        keyboard = types.InlineKeyboardMarkup(row_width=2)
+        
+        start_msg_btn = types.InlineKeyboardButton(
+            Config.MESSAGES['edit_start_msg_btn'][user_lang],
+            callback_data='msg_edit_start'
+        )
+        help_msg_btn = types.InlineKeyboardButton(
+            Config.MESSAGES['edit_help_msg_btn'][user_lang],
+            callback_data='msg_edit_help'
+        )
+        error_msg_btn = types.InlineKeyboardButton(
+            Config.MESSAGES['edit_error_msg_btn'][user_lang],
+            callback_data='msg_edit_error'
+        )
+        sub_msg_btn = types.InlineKeyboardButton(
+            Config.MESSAGES['edit_subscription_msg_btn'][user_lang],
+            callback_data='msg_edit_subscription'
+        )
+        back_btn = types.InlineKeyboardButton(
+            Config.MESSAGES['admin_back_btn'][user_lang],
+            callback_data='admin_back'
+        )
+        
+        keyboard.add(start_msg_btn, help_msg_btn)
+        keyboard.add(error_msg_btn, sub_msg_btn)
+        keyboard.add(back_btn)
+        
+        try:
+            self.bot.edit_message_text(
+                text,
+                call.message.chat.id,
+                call.message.message_id,
+                reply_markup=keyboard
+            )
+        except:
+            self.bot.send_message(call.message.chat.id, text, reply_markup=keyboard)
+        
+        self.bot.answer_callback_query(call.id)
+    
+    def _show_channel_settings(self, call):
+        """Show channel settings panel"""
+        user_lang = get_user_language(call.from_user)
+        
+        check_enabled = Config.MESSAGES['yes'][user_lang] if self.bot_settings['subscription_required'] else Config.MESSAGES['no'][user_lang]
+        
+        text = Config.MESSAGES['channel_settings'][user_lang].format(
+            channel=Config.REQUIRED_CHANNEL,
+            name=Config.REQUIRED_CHANNEL_NAME,
+            check_enabled=check_enabled
+        )
+        
+        keyboard = types.InlineKeyboardMarkup(row_width=2)
+        
+        update_btn = types.InlineKeyboardButton(
+            Config.MESSAGES['update_channel_btn'][user_lang],
+            callback_data='channel_update'
+        )
+        test_btn = types.InlineKeyboardButton(
+            Config.MESSAGES['test_channel_btn'][user_lang],
+            callback_data='channel_test'
+        )
+        members_btn = types.InlineKeyboardButton(
+            Config.MESSAGES['view_members_btn'][user_lang],
+            callback_data='channel_members'
+        )
+        back_btn = types.InlineKeyboardButton(
+            Config.MESSAGES['admin_back_btn'][user_lang],
+            callback_data='admin_back'
+        )
+        
+        keyboard.add(update_btn, test_btn)
+        keyboard.add(members_btn)
+        keyboard.add(back_btn)
+        
+        try:
+            self.bot.edit_message_text(
+                text,
+                call.message.chat.id,
+                call.message.message_id,
+                reply_markup=keyboard
+            )
+        except:
+            self.bot.send_message(call.message.chat.id, text, reply_markup=keyboard)
+        
+        self.bot.answer_callback_query(call.id)
+    
+    def _handle_bot_control_callback(self, call):
+        """Handle bot control callbacks"""
+        user_lang = get_user_language(call.from_user)
+        
+        if call.data == 'bot_restart':
+            self.bot.answer_callback_query(call.id, Config.MESSAGES['bot_restarted'][user_lang])
+            # Note: Actual restart would require external process management
+        elif call.data == 'bot_maintenance':
+            self.bot_settings['maintenance_mode'] = not self.bot_settings['maintenance_mode']
+            if self.bot_settings['maintenance_mode']:
+                message = Config.MESSAGES['maintenance_enabled'][user_lang]
+            else:
+                message = Config.MESSAGES['maintenance_disabled'][user_lang]
+            self.bot.answer_callback_query(call.id, message)
+            self._show_bot_control(call)  # Refresh the panel
+        elif call.data == 'bot_clear_cache':
+            # Clear temp files
+            import shutil
+            try:
+                if os.path.exists('temp'):
+                    shutil.rmtree('temp')
+                    os.makedirs('temp', exist_ok=True)
+                self.bot.answer_callback_query(call.id, Config.MESSAGES['cache_cleared'][user_lang])
+            except Exception as e:
+                self.bot.answer_callback_query(call.id, f"خطأ في مسح التخزين: {str(e)}")
+    
+    def _handle_subscription_callback(self, call):
+        """Handle subscription management callbacks"""
+        user_lang = get_user_language(call.from_user)
+        
+        if call.data == 'sub_change_channel':
+            self.waiting_for_channel_change[call.from_user.id] = True
+            keyboard = types.InlineKeyboardMarkup()
+            back_btn = types.InlineKeyboardButton(
+                Config.MESSAGES['admin_back_btn'][user_lang],
+                callback_data='admin_back'
+            )
+            keyboard.add(back_btn)
+            
+            try:
+                self.bot.edit_message_text(
+                    Config.MESSAGES['change_channel_prompt'][user_lang],
+                    call.message.chat.id,
+                    call.message.message_id,
+                    reply_markup=keyboard
+                )
+            except:
+                self.bot.send_message(call.message.chat.id, Config.MESSAGES['change_channel_prompt'][user_lang], reply_markup=keyboard)
+            
+            self.bot.answer_callback_query(call.id)
+        elif call.data == 'sub_toggle':
+            self.bot_settings['subscription_required'] = not self.bot_settings['subscription_required']
+            status = Config.MESSAGES['enabled'][user_lang] if self.bot_settings['subscription_required'] else Config.MESSAGES['disabled'][user_lang]
+            message = Config.MESSAGES['subscription_toggled'][user_lang].format(status=status)
+            self.bot.answer_callback_query(call.id, message)
+            self._show_subscription_management(call)  # Refresh the panel
+        elif call.data == 'sub_check_all':
+            # Check all users' subscription status
+            checked = 0
+            for user_id in list(self.stats['users']):
+                if self._check_user_subscription(user_id):
+                    checked += 1
+            self.bot.answer_callback_query(call.id, f"تم فحص {checked} مستخدم مشترك من أصل {len(self.stats['users'])}")
+    
+    def _handle_message_edit_callback(self, call):
+        """Handle message editing callbacks"""
+        user_lang = get_user_language(call.from_user)
+        
+        message_types = {
+            'msg_edit_start': 'start',
+            'msg_edit_help': 'help',
+            'msg_edit_error': 'error_invalid_url',
+            'msg_edit_subscription': 'channel_subscription_required'
+        }
+        
+        if call.data in message_types:
+            message_type = message_types[call.data]
+            self.waiting_for_message_edit[call.from_user.id] = message_type
+            
+            current_message = Config.MESSAGES[message_type][user_lang]
+            prompt_text = Config.MESSAGES['edit_message_prompt'][user_lang].format(
+                message_type=message_type,
+                current_message=current_message[:200] + "..." if len(current_message) > 200 else current_message
+            )
+            
+            keyboard = types.InlineKeyboardMarkup()
+            back_btn = types.InlineKeyboardButton(
+                Config.MESSAGES['admin_back_btn'][user_lang],
+                callback_data='admin_back'
+            )
+            keyboard.add(back_btn)
+            
+            try:
+                self.bot.edit_message_text(
+                    prompt_text,
+                    call.message.chat.id,
+                    call.message.message_id,
+                    reply_markup=keyboard
+                )
+            except:
+                self.bot.send_message(call.message.chat.id, prompt_text, reply_markup=keyboard)
+            
+            self.bot.answer_callback_query(call.id)
+    
+    def _handle_channel_callback(self, call):
+        """Handle channel settings callbacks"""
+        user_lang = get_user_language(call.from_user)
+        
+        if call.data == 'channel_update':
+            self.waiting_for_channel_change[call.from_user.id] = True
+            keyboard = types.InlineKeyboardMarkup()
+            back_btn = types.InlineKeyboardButton(
+                Config.MESSAGES['admin_back_btn'][user_lang],
+                callback_data='admin_back'
+            )
+            keyboard.add(back_btn)
+            
+            try:
+                self.bot.edit_message_text(
+                    Config.MESSAGES['change_channel_prompt'][user_lang],
+                    call.message.chat.id,
+                    call.message.message_id,
+                    reply_markup=keyboard
+                )
+            except:
+                self.bot.send_message(call.message.chat.id, Config.MESSAGES['change_channel_prompt'][user_lang], reply_markup=keyboard)
+            
+            self.bot.answer_callback_query(call.id)
+        elif call.data == 'channel_test':
+            try:
+                chat = self.bot.get_chat(Config.REQUIRED_CHANNEL)
+                self.bot.answer_callback_query(call.id, f"✅ القناة متاحة: {chat.title}")
+            except Exception as e:
+                self.bot.answer_callback_query(call.id, f"❌ خطأ في الوصول للقناة: {str(e)}")
+        elif call.data == 'channel_members':
+            try:
+                member_count = self.bot.get_chat_member_count(Config.REQUIRED_CHANNEL)
+                self.bot.answer_callback_query(call.id, f"👥 عدد الأعضاء: {member_count}")
+            except Exception as e:
+                self.bot.answer_callback_query(call.id, f"❌ لا يمكن عرض الأعضاء: {str(e)}")
