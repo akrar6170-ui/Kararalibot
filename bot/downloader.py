@@ -52,7 +52,7 @@ class VideoDownloader:
             }
             
             # Download with yt-dlp
-            file_path, title = self._download_with_ytdlp(url, ydl_opts)
+            file_path, title = self._download_with_ytdlp(url, ydl_opts, download_dir)
             
             return file_path, title
             
@@ -95,7 +95,7 @@ class VideoDownloader:
             # Run yt-dlp in executor to avoid blocking
             loop = asyncio.get_event_loop()
             file_path, title = await loop.run_in_executor(
-                None, self._download_with_ytdlp, url, ydl_opts
+                None, self._download_with_ytdlp, url, ydl_opts, download_dir
             )
             
             return file_path, title
@@ -104,7 +104,7 @@ class VideoDownloader:
             logger.error(f"Error downloading video from {url}: {e}")
             return None, None
     
-    def _download_with_ytdlp(self, url: str, ydl_opts: dict) -> tuple[str | None, str | None]:
+    def _download_with_ytdlp(self, url: str, ydl_opts: dict, download_dir) -> tuple[str | None, str | None]:
         """
         Download video using yt-dlp (runs in executor)
         
@@ -127,7 +127,6 @@ class VideoDownloader:
                 ydl.download([url])
                 
                 # Find the downloaded file
-                download_dir = Path(ydl_opts['outtmpl']).parent
                 downloaded_files = list(download_dir.glob('*'))
                 
                 if not downloaded_files:
