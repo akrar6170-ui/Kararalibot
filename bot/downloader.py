@@ -19,7 +19,7 @@ class VideoDownloader:
         self.temp_dir = Path(Config.TEMP_DIR)
         self.temp_dir.mkdir(exist_ok=True)
     
-    def download_video_sync(self, url: str, user_id: int) -> tuple[str | None, str | None]:
+    def download_video_sync(self, url: str, user_id: int, audio_only: bool = False) -> tuple[str | None, str | None]:
         """
         Download video from URL synchronously
         
@@ -36,23 +36,41 @@ class VideoDownloader:
             download_dir.mkdir(exist_ok=True)
             
             # Configure yt-dlp options
-            ydl_opts = {
-                'format': 'best[filesize<50M]/best',  # Prefer files under 50MB
-                'outtmpl': str(download_dir / '%(title)s.%(ext)s'),
-                'restrictfilenames': True,  # Use only ASCII characters in filenames
-                'noplaylist': True,  # Download single video only
-                'extractaudio': False,  # Keep video
-                'writeinfojson': False,  # Don't write info files
-                'writesubtitles': False,  # Don't download subtitles
-                'writeautomaticsub': False,  # Don't download auto-generated subtitles
-                'ignoreerrors': False,  # Stop on errors
-                'no_warnings': False,
-                'quiet': False,
-                'verbose': False,
-            }
+            if audio_only:
+                ydl_opts = {
+                    'format': 'bestaudio/best',
+                    'outtmpl': str(download_dir / '%(title)s.%(ext)s'),
+                    'restrictfilenames': True,  # Use only ASCII characters in filenames
+                    'noplaylist': True,  # Download single video only
+                    'extractaudio': True,  # Extract audio
+                    'audioformat': 'mp3',  # Convert to MP3
+                    'audioquality': '192',  # Good quality
+                    'writeinfojson': False,  # Don't write info files
+                    'writesubtitles': False,  # Don't download subtitles
+                    'writeautomaticsub': False,  # Don't download auto-generated subtitles
+                    'ignoreerrors': False,  # Stop on errors
+                    'no_warnings': False,
+                    'quiet': False,
+                    'verbose': False,
+                }
+            else:
+                ydl_opts = {
+                    'format': 'best[filesize<50M]/best',  # Prefer files under 50MB
+                    'outtmpl': str(download_dir / '%(title)s.%(ext)s'),
+                    'restrictfilenames': True,  # Use only ASCII characters in filenames
+                    'noplaylist': True,  # Download single video only
+                    'extractaudio': False,  # Keep video
+                    'writeinfojson': False,  # Don't write info files
+                    'writesubtitles': False,  # Don't download subtitles
+                    'writeautomaticsub': False,  # Don't download auto-generated subtitles
+                    'ignoreerrors': False,  # Stop on errors
+                    'no_warnings': False,
+                    'quiet': False,
+                    'verbose': False,
+                }
             
             # Download with yt-dlp
-            file_path, title = self._download_with_ytdlp(url, ydl_opts, download_dir)
+            file_path, title = self._download_with_ytdlp(url, ydl_opts, download_dir, audio_only)
             
             return file_path, title
             
@@ -60,7 +78,7 @@ class VideoDownloader:
             logger.error(f"Error downloading video from {url}: {e}")
             return None, None
     
-    async def download_video(self, url: str, user_id: int) -> tuple[str | None, str | None]:
+    async def download_video(self, url: str, user_id: int, audio_only: bool = False) -> tuple[str | None, str | None]:
         """
         Download video from URL and return file path and title
         
@@ -95,7 +113,7 @@ class VideoDownloader:
             # Run yt-dlp in executor to avoid blocking
             loop = asyncio.get_event_loop()
             file_path, title = await loop.run_in_executor(
-                None, self._download_with_ytdlp, url, ydl_opts, download_dir
+                None, self._download_with_ytdlp, url, ydl_opts, download_dir, audio_only
             )
             
             return file_path, title
@@ -104,7 +122,7 @@ class VideoDownloader:
             logger.error(f"Error downloading video from {url}: {e}")
             return None, None
     
-    def _download_with_ytdlp(self, url: str, ydl_opts: dict, download_dir) -> tuple[str | None, str | None]:
+    def _download_with_ytdlp(self, url: str, ydl_opts: dict, download_dir, audio_only: bool = False) -> tuple[str | None, str | None]:
         """
         Download video using yt-dlp (runs in executor)
         
@@ -127,7 +145,13 @@ class VideoDownloader:
                 ydl.download([url])
                 
                 # Find the downloaded file
-                downloaded_files = list(download_dir.glob('*'))
+                if audio_only:
+                    # Look for audio files first
+                    downloaded_files = list(download_dir.glob('*.mp3')) + list(download_dir.glob('*.m4a')) + list(download_dir.glob('*.webm')) + list(download_dir.glob('*.opus'))
+                    if not downloaded_files:
+                        downloaded_files = list(download_dir.glob('*'))
+                else:
+                    downloaded_files = list(download_dir.glob('*'))
                 
                 if not downloaded_files:
                     raise Exception("No files were downloaded")

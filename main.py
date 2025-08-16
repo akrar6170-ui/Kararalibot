@@ -29,6 +29,13 @@ def main():
     bot.message_handler(commands=['start'])(bot_handlers.start_command)
     bot.message_handler(commands=['help'])(bot_handlers.help_command)
     bot.message_handler(commands=['download'])(bot_handlers.download_command)
+    bot.message_handler(commands=['mp3'])(bot_handlers.mp3_command)
+    bot.message_handler(commands=['admin'])(bot_handlers.admin_command)
+    bot.message_handler(commands=['stats'])(bot_handlers.stats_command)
+    bot.message_handler(commands=['broadcast'])(bot_handlers.broadcast_command)
+    
+    # Register callback query handler for inline buttons
+    bot.callback_query_handler(func=lambda call: True)(bot_handlers.handle_callback_query)
     
     # Register message handler for URLs
     bot.message_handler(func=lambda message: True)(bot_handlers.handle_url_message)
