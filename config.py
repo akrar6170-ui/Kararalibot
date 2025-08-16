@@ -13,6 +13,11 @@ class Config:
     # Admin User ID (replace with your Telegram user ID)
     ADMIN_USER_ID = int(os.getenv('ADMIN_USER_ID', '675212033'))
     
+    # Required Channel/Group for mandatory subscription
+    # Format: @channel_username or -100XXXXXXXXX for private groups
+    REQUIRED_CHANNEL = os.getenv('REQUIRED_CHANNEL', '@Qurna')  # Replace with your channel
+    REQUIRED_CHANNEL_NAME = "قناة المطور"  # Display name for the channel
+    
     # Download settings
     MAX_FILE_SIZE = 50 * 1024 * 1024  # 50MB limit for Telegram
     TEMP_DIR = 'temp'
@@ -90,5 +95,69 @@ class Config:
         'error_upload_failed': {
             'en': "❌ Failed to upload video to Telegram. Please try again.",
             'ar': "❌ فشل في رفع الفيديو إلى تيليجرام. يرجى المحاولة مرة أخرى."
+        },
+        'channel_subscription_required': {
+            'en': "📢 To use this bot, you must join our channel first:\n\n🔗 Join: {channel}\n\nAfter joining, click the button below to continue:",
+            'ar': "📢 لاستخدام هذا البوت، يجب عليك الانضمام إلى قناتنا أولاً:\n\n🔗 انضم: {channel}\n\nبعد الانضمام، اضغط على الزر أدناه للمتابعة:"
+        },
+        'check_subscription': {
+            'en': "✅ Check Subscription",
+            'ar': "✅ تحقق من الاشتراك"
+        },
+        'join_channel': {
+            'en': "📢 Join Channel",
+            'ar': "📢 انضم للقناة"
+        },
+        'subscription_confirmed': {
+            'en': "✅ Subscription confirmed! You can now use the bot.",
+            'ar': "✅ تم تأكيد الاشتراك! يمكنك الآن استخدام البوت."
+        },
+        'subscription_failed': {
+            'en': "❌ You must join the channel first before using the bot.",
+            'ar': "❌ يجب عليك الانضمام إلى القناة أولاً قبل استخدام البوت."
+        },
+        'admin_panel_interactive': {
+            'en': "🔧 Admin Control Panel\n\nSelect an option:",
+            'ar': "🔧 لوحة التحكم\n\nاختر خياراً:"
+        },
+        'admin_stats_btn': {
+            'en': "📊 Statistics",
+            'ar': "📊 الإحصائيات"
+        },
+        'admin_broadcast_btn': {
+            'en': "📢 Broadcast",
+            'ar': "📢 إرسال رسالة جماعية"
+        },
+        'admin_users_btn': {
+            'en': "👥 Users Management",
+            'ar': "👥 إدارة المستخدمين"
+        },
+        'admin_settings_btn': {
+            'en': "⚙️ Settings",
+            'ar': "⚙️ الإعدادات"
+        },
+        'admin_back_btn': {
+            'en': "🔙 Back",
+            'ar': "🔙 رجوع"
+        },
+        'admin_close_btn': {
+            'en': "❌ Close",
+            'ar': "❌ إغلاق"
+        },
+        'broadcast_prompt': {
+            'en': "📢 Broadcast Message\n\nSend the message you want to broadcast to all users:\n\n⚠️ Reply to this message with your broadcast text.",
+            'ar': "📢 إرسال رسالة جماعية\n\nأرسل الرسالة التي تريد بثها لجميع المستخدمين:\n\n⚠️ اكتب ردك على هذه الرسالة بالنص المراد بثه."
+        },
+        'broadcast_cancelled': {
+            'en': "❌ Broadcast cancelled.",
+            'ar': "❌ تم إلغاء البث."
+        },
+        'user_management': {
+            'en': "👥 User Management\n\n📊 Total Users: {total}\n🟢 Active Today: {active}\n📈 New Users (7 days): {new}\n\n🛠 Options:",
+            'ar': "👥 إدارة المستخدمين\n\n📊 إجمالي المستخدمين: {total}\n🟢 نشط اليوم: {active}\n📈 مستخدمون جدد (7 أيام): {new}\n\n🛠 الخيارات:"
+        },
+        'settings_panel': {
+            'en': "⚙️ Bot Settings\n\n🔧 Current Configuration:\n• Channel: {channel}\n• Max File Size: {max_size}\n• Admin ID: {admin_id}\n\n🛠 Options:",
+            'ar': "⚙️ إعدادات البوت\n\n🔧 التكوين الحالي:\n• القناة: {channel}\n• أقصى حجم ملف: {max_size}\n• معرف الأدمن: {admin_id}\n\n🛠 الخيارات:"
         }
     }

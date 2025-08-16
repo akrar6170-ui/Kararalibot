@@ -1,6 +1,6 @@
 # Overview
 
-A Telegram bot that downloads videos from popular social media platforms including YouTube, Instagram, TikTok, and Twitter. The bot accepts video URLs from users and processes them using yt-dlp to download and send the videos back through Telegram. It supports both English and Arabic languages and includes file size restrictions to comply with Telegram's limitations.
+A Telegram bot that downloads videos from popular social media platforms including YouTube, Instagram, TikTok, and Twitter. The bot accepts video URLs from users and processes them using yt-dlp to download and send the videos back through Telegram. It supports both English and Arabic languages, includes format selection (video/audio MP3), mandatory channel subscription, interactive admin panel, and file size restrictions to comply with Telegram's limitations.
 
 # User Preferences
 
@@ -33,11 +33,23 @@ Preferred communication style: Simple, everyday language.
 - **URL Validation**: Checks URLs against supported platforms before processing
 - **Graceful Degradation**: Handles download failures and network issues with user-friendly error messages
 - **Logging System**: Comprehensive logging for debugging and monitoring bot operations
+- **Callback Query Protection**: Enhanced error handling for inline keyboard interactions
 
 ## Security Considerations
 - **File Size Limits**: Prevents abuse through large file downloads
 - **Platform Restrictions**: Only allows downloads from whitelisted platforms
 - **User Isolation**: Separates user sessions to prevent data leakage
+- **Mandatory Channel Subscription**: Ensures users join required channel before using bot features
+- **Admin Authorization**: Restricts administrative functions to authorized users only
+
+## New Features (Latest Update)
+- **Interactive Admin Panel**: Touch-friendly admin interface with inline keyboards
+- **Format Selection Interface**: Users can choose between video download or MP3 audio extraction
+- **Mandatory Channel Subscription**: Bot requires users to join a specified channel before usage
+- **Enhanced Statistics**: Detailed user analytics including daily active users and new registrations
+- **Broadcast System**: Interactive broadcast message system for admin communications
+- **User Management Panel**: Administrative tools for monitoring user activity and growth
+- **Settings Panel**: Configuration display for bot administrators
 
 # External Dependencies
 

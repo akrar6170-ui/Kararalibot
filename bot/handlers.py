@@ -11,6 +11,7 @@ from telebot import types
 from bot.downloader import VideoDownloader
 from bot.utils import is_supported_url, get_user_language, cleanup_file, format_file_size
 from config import Config
+from datetime import datetime, timedelta
 
 logger = logging.getLogger(__name__)
 
@@ -24,16 +25,33 @@ class BotHandlers:
             'users': set(),
             'videos_downloaded': 0,
             'audio_downloaded': 0,
-            'start_time': time.time()
+            'start_time': time.time(),
+            'daily_users': {},
+            'weekly_new_users': set()
         }
+        self.waiting_for_broadcast = {}
+        self.subscribed_users = set()
     
     def start_command(self, message):
         """Handle /start command"""
+        user_id = message.from_user.id
         user_lang = get_user_language(message.from_user)
-        text = Config.MESSAGES['start'][user_lang]
         
+        # Check channel subscription first
+        if not self._check_user_subscription(user_id):
+            self._show_subscription_required(message)
+            return
+        
+        # Add user to stats
+        self.stats['users'].add(user_id)
+        today = datetime.now().strftime('%Y-%m-%d')
+        if today not in self.stats['daily_users']:
+            self.stats['daily_users'][today] = set()
+        self.stats['daily_users'][today].add(user_id)
+        
+        text = Config.MESSAGES['start'][user_lang]
         self.bot.reply_to(message, text)
-        logger.info(f"User {message.from_user.id} started the bot")
+        logger.info(f"User {user_id} started the bot")
     
     def help_command(self, message):
         """Handle /help command"""
@@ -70,9 +88,22 @@ class BotHandlers:
         self._download_video(message, url, audio_only=True)
     
     def handle_url_message(self, message):
-        """Handle direct URL messages"""
+        """Handle direct URL messages and other text"""
+        user_id = message.from_user.id
+        
+        # Check for broadcast reply for admin
+        if user_id in self.waiting_for_broadcast:
+            if user_id == Config.ADMIN_USER_ID:
+                self._process_broadcast(message)
+                return
+        
         # Skip if it's a command
         if message.text.startswith('/'):
+            return
+        
+        # Check channel subscription
+        if not self._check_user_subscription(user_id):
+            self._show_subscription_required(message)
             return
             
         message_text = message.text
@@ -92,6 +123,11 @@ class BotHandlers:
         """Download and send video from URL"""
         user_lang = get_user_language(message.from_user)
         user_id = message.from_user.id
+        
+        # Check channel subscription
+        if not self._check_user_subscription(user_id):
+            self._show_subscription_required(message)
+            return
         
         # Check if URL is supported
         if not is_supported_url(url):
@@ -201,6 +237,11 @@ class BotHandlers:
         """Show format selection keyboard for video URL"""
         user_lang = get_user_language(message.from_user)
         
+        # Check channel subscription
+        if not self._check_user_subscription(message.from_user.id):
+            self._show_subscription_required(message)
+            return
+        
         # Check if URL is supported
         if not is_supported_url(url):
             self.bot.reply_to(message, Config.MESSAGES['error_invalid_url'][user_lang])
@@ -231,26 +272,25 @@ class BotHandlers:
     def handle_callback_query(self, call):
         """Handle inline keyboard button presses"""
         try:
-            # Parse callback data
-            data_parts = call.data.split(':', 1)
-            if len(data_parts) != 2:
-                return
+            user_id = call.from_user.id
+            user_lang = get_user_language(call.from_user)
             
-            format_type, url = data_parts
-            audio_only = format_type == 'audio'
-            
-            # Answer the callback query
-            self.bot.answer_callback_query(call.id)
-            
-            # Delete the selection message
-            self.bot.delete_message(call.message.chat.id, call.message.message_id)
-            
-            # Start download
-            self._download_video(call.message, url, audio_only)
-            
+            # Handle different callback types
+            if call.data.startswith('video:') or call.data.startswith('audio:'):
+                self._handle_download_callback(call)
+            elif call.data == 'check_subscription':
+                self._handle_subscription_check(call)
+            elif call.data.startswith('admin_'):
+                self._handle_admin_callback(call)
+            else:
+                self.bot.answer_callback_query(call.id, "Unknown command")
+                
         except Exception as e:
             logger.error(f"Error handling callback query: {e}")
-            self.bot.answer_callback_query(call.id, "خطأ في المعالجة")
+            try:
+                self.bot.answer_callback_query(call.id, "خطأ في المعالجة")
+            except:
+                pass
     
     def admin_command(self, message):
         """Handle /admin command for administrators"""
@@ -259,20 +299,7 @@ class BotHandlers:
             self.bot.reply_to(message, Config.MESSAGES['not_admin'][user_lang])
             return
         
-        user_lang = get_user_language(message.from_user)
-        
-        # Calculate stats
-        total_users = len(self.stats['users'])
-        videos = self.stats['videos_downloaded']
-        audio = self.stats['audio_downloaded']
-        
-        admin_text = Config.MESSAGES['admin_panel'][user_lang].format(
-            users=total_users,
-            videos=videos,
-            audio=audio
-        )
-        
-        self.bot.reply_to(message, admin_text)
+        self._show_admin_panel(message)
         logger.info(f"Admin panel accessed by user {message.from_user.id}")
     
     def stats_command(self, message):
@@ -325,8 +352,368 @@ class BotHandlers:
             return
         
         broadcast_text = text_parts[1]
+        self._send_broadcast(message, broadcast_text)
+    
+    def _check_user_subscription(self, user_id: int) -> bool:
+        """Check if user is subscribed to required channel"""
+        try:
+            if user_id in self.subscribed_users:
+                return True
+                
+            if user_id == Config.ADMIN_USER_ID:
+                self.subscribed_users.add(user_id)
+                return True
+            
+            # Check with Telegram API
+            try:
+                member = self.bot.get_chat_member(Config.REQUIRED_CHANNEL, user_id)
+                if member.status in ['member', 'administrator', 'creator']:
+                    self.subscribed_users.add(user_id)
+                    return True
+            except Exception as e:
+                logger.error(f"Error checking subscription for {user_id}: {e}")
+                # If we can't check, allow access (avoid blocking users due to API issues)
+                return True
+                
+            return False
+        except:
+            # If anything fails, allow access
+            return True
+    
+    def _show_subscription_required(self, message):
+        """Show subscription required message"""
+        user_lang = get_user_language(message.from_user)
         
-        # Send to all users
+        keyboard = types.InlineKeyboardMarkup(row_width=1)
+        
+        # Join channel button
+        join_btn = types.InlineKeyboardButton(
+            Config.MESSAGES['join_channel'][user_lang],
+            url=f"https://t.me/{Config.REQUIRED_CHANNEL.replace('@', '')}"
+        )
+        
+        # Check subscription button
+        check_btn = types.InlineKeyboardButton(
+            Config.MESSAGES['check_subscription'][user_lang],
+            callback_data='check_subscription'
+        )
+        
+        keyboard.add(join_btn)
+        keyboard.add(check_btn)
+        
+        text = Config.MESSAGES['channel_subscription_required'][user_lang].format(
+            channel=Config.REQUIRED_CHANNEL
+        )
+        
+        self.bot.reply_to(message, text, reply_markup=keyboard)
+    
+    def _handle_subscription_check(self, call):
+        """Handle subscription check callback"""
+        user_id = call.from_user.id
+        user_lang = get_user_language(call.from_user)
+        
+        if self._check_user_subscription(user_id):
+            self.bot.answer_callback_query(call.id, Config.MESSAGES['subscription_confirmed'][user_lang])
+            # Delete the subscription message
+            try:
+                self.bot.delete_message(call.message.chat.id, call.message.message_id)
+            except:
+                pass
+            # Show start message
+            text = Config.MESSAGES['start'][user_lang]
+            self.bot.send_message(call.message.chat.id, text)
+        else:
+            self.bot.answer_callback_query(call.id, Config.MESSAGES['subscription_failed'][user_lang])
+    
+    def _show_admin_panel(self, message):
+        """Show interactive admin panel"""
+        user_lang = get_user_language(message.from_user)
+        
+        keyboard = types.InlineKeyboardMarkup(row_width=2)
+        
+        # Create admin buttons
+        stats_btn = types.InlineKeyboardButton(
+            Config.MESSAGES['admin_stats_btn'][user_lang],
+            callback_data='admin_stats'
+        )
+        broadcast_btn = types.InlineKeyboardButton(
+            Config.MESSAGES['admin_broadcast_btn'][user_lang],
+            callback_data='admin_broadcast'
+        )
+        users_btn = types.InlineKeyboardButton(
+            Config.MESSAGES['admin_users_btn'][user_lang],
+            callback_data='admin_users'
+        )
+        settings_btn = types.InlineKeyboardButton(
+            Config.MESSAGES['admin_settings_btn'][user_lang],
+            callback_data='admin_settings'
+        )
+        close_btn = types.InlineKeyboardButton(
+            Config.MESSAGES['admin_close_btn'][user_lang],
+            callback_data='admin_close'
+        )
+        
+        keyboard.add(stats_btn, broadcast_btn)
+        keyboard.add(users_btn, settings_btn)
+        keyboard.add(close_btn)
+        
+        text = Config.MESSAGES['admin_panel_interactive'][user_lang]
+        self.bot.reply_to(message, text, reply_markup=keyboard)
+    
+    def _handle_admin_callback(self, call):
+        """Handle admin panel callbacks"""
+        if call.from_user.id != Config.ADMIN_USER_ID:
+            self.bot.answer_callback_query(call.id, "غير مصرح")
+            return
+        
+        user_lang = get_user_language(call.from_user)
+        
+        if call.data == 'admin_stats':
+            self._show_admin_stats(call)
+        elif call.data == 'admin_broadcast':
+            self._start_broadcast(call)
+        elif call.data == 'admin_users':
+            self._show_user_management(call)
+        elif call.data == 'admin_settings':
+            self._show_settings(call)
+        elif call.data == 'admin_close':
+            try:
+                self.bot.delete_message(call.message.chat.id, call.message.message_id)
+            except:
+                pass
+            self.bot.answer_callback_query(call.id, "تم الإغلاق")
+        elif call.data == 'admin_back':
+            self._edit_to_admin_panel(call)
+    
+    def _show_admin_stats(self, call):
+        """Show detailed statistics"""
+        user_lang = get_user_language(call.from_user)
+        
+        # Calculate detailed stats
+        total_users = len(self.stats['users'])
+        videos = self.stats['videos_downloaded']
+        audio = self.stats['audio_downloaded']
+        uptime = time.time() - self.stats['start_time']
+        uptime_str = f"{uptime/3600:.1f} hours" if uptime > 3600 else f"{uptime/60:.1f} minutes"
+        
+        # Calculate storage usage
+        try:
+            temp_size = sum(os.path.getsize(os.path.join(dirpath, filename))
+                          for dirpath, dirnames, filenames in os.walk('temp')
+                          for filename in filenames)
+            storage_str = format_file_size(temp_size)
+        except:
+            storage_str = "Unknown"
+        
+        stats_text = Config.MESSAGES['stats'][user_lang].format(
+            users=total_users,
+            videos=videos,
+            audio=audio,
+            uptime=uptime_str,
+            storage=storage_str
+        )
+        
+        # Add back button
+        keyboard = types.InlineKeyboardMarkup()
+        back_btn = types.InlineKeyboardButton(
+            Config.MESSAGES['admin_back_btn'][user_lang],
+            callback_data='admin_back'
+        )
+        keyboard.add(back_btn)
+        
+        try:
+            self.bot.edit_message_text(
+                stats_text,
+                call.message.chat.id,
+                call.message.message_id,
+                reply_markup=keyboard
+            )
+        except:
+            self.bot.send_message(call.message.chat.id, stats_text, reply_markup=keyboard)
+        
+        self.bot.answer_callback_query(call.id)
+    
+    def _start_broadcast(self, call):
+        """Start broadcast process"""
+        user_lang = get_user_language(call.from_user)
+        
+        # Mark user as waiting for broadcast
+        self.waiting_for_broadcast[call.from_user.id] = True
+        
+        # Show broadcast prompt with back button
+        keyboard = types.InlineKeyboardMarkup()
+        back_btn = types.InlineKeyboardButton(
+            Config.MESSAGES['admin_back_btn'][user_lang],
+            callback_data='admin_back'
+        )
+        keyboard.add(back_btn)
+        
+        try:
+            self.bot.edit_message_text(
+                Config.MESSAGES['broadcast_prompt'][user_lang],
+                call.message.chat.id,
+                call.message.message_id,
+                reply_markup=keyboard
+            )
+        except:
+            self.bot.send_message(call.message.chat.id, Config.MESSAGES['broadcast_prompt'][user_lang], reply_markup=keyboard)
+        
+        self.bot.answer_callback_query(call.id)
+    
+    def _show_user_management(self, call):
+        """Show user management panel"""
+        user_lang = get_user_language(call.from_user)
+        
+        total_users = len(self.stats['users'])
+        today = datetime.now().strftime('%Y-%m-%d')
+        active_today = len(self.stats['daily_users'].get(today, set()))
+        new_users_7days = len(self.stats['weekly_new_users'])
+        
+        text = Config.MESSAGES['user_management'][user_lang].format(
+            total=total_users,
+            active=active_today,
+            new=new_users_7days
+        )
+        
+        keyboard = types.InlineKeyboardMarkup()
+        back_btn = types.InlineKeyboardButton(
+            Config.MESSAGES['admin_back_btn'][user_lang],
+            callback_data='admin_back'
+        )
+        keyboard.add(back_btn)
+        
+        try:
+            self.bot.edit_message_text(
+                text,
+                call.message.chat.id,
+                call.message.message_id,
+                reply_markup=keyboard
+            )
+        except:
+            self.bot.send_message(call.message.chat.id, text, reply_markup=keyboard)
+        
+        self.bot.answer_callback_query(call.id)
+    
+    def _show_settings(self, call):
+        """Show bot settings"""
+        user_lang = get_user_language(call.from_user)
+        
+        max_size = format_file_size(Config.MAX_FILE_SIZE)
+        
+        text = Config.MESSAGES['settings_panel'][user_lang].format(
+            channel=Config.REQUIRED_CHANNEL,
+            max_size=max_size,
+            admin_id=Config.ADMIN_USER_ID
+        )
+        
+        keyboard = types.InlineKeyboardMarkup()
+        back_btn = types.InlineKeyboardButton(
+            Config.MESSAGES['admin_back_btn'][user_lang],
+            callback_data='admin_back'
+        )
+        keyboard.add(back_btn)
+        
+        try:
+            self.bot.edit_message_text(
+                text,
+                call.message.chat.id,
+                call.message.message_id,
+                reply_markup=keyboard
+            )
+        except:
+            self.bot.send_message(call.message.chat.id, text, reply_markup=keyboard)
+        
+        self.bot.answer_callback_query(call.id)
+    
+    def _edit_to_admin_panel(self, call):
+        """Edit message back to admin panel"""
+        user_lang = get_user_language(call.from_user)
+        
+        # Remove from broadcast waiting if exists
+        if call.from_user.id in self.waiting_for_broadcast:
+            del self.waiting_for_broadcast[call.from_user.id]
+        
+        keyboard = types.InlineKeyboardMarkup(row_width=2)
+        
+        # Create admin buttons
+        stats_btn = types.InlineKeyboardButton(
+            Config.MESSAGES['admin_stats_btn'][user_lang],
+            callback_data='admin_stats'
+        )
+        broadcast_btn = types.InlineKeyboardButton(
+            Config.MESSAGES['admin_broadcast_btn'][user_lang],
+            callback_data='admin_broadcast'
+        )
+        users_btn = types.InlineKeyboardButton(
+            Config.MESSAGES['admin_users_btn'][user_lang],
+            callback_data='admin_users'
+        )
+        settings_btn = types.InlineKeyboardButton(
+            Config.MESSAGES['admin_settings_btn'][user_lang],
+            callback_data='admin_settings'
+        )
+        close_btn = types.InlineKeyboardButton(
+            Config.MESSAGES['admin_close_btn'][user_lang],
+            callback_data='admin_close'
+        )
+        
+        keyboard.add(stats_btn, broadcast_btn)
+        keyboard.add(users_btn, settings_btn)
+        keyboard.add(close_btn)
+        
+        text = Config.MESSAGES['admin_panel_interactive'][user_lang]
+        
+        try:
+            self.bot.edit_message_text(
+                text,
+                call.message.chat.id,
+                call.message.message_id,
+                reply_markup=keyboard
+            )
+        except:
+            self.bot.send_message(call.message.chat.id, text, reply_markup=keyboard)
+        
+        self.bot.answer_callback_query(call.id)
+    
+    def _handle_download_callback(self, call):
+        """Handle download format selection callback"""
+        try:
+            # Parse callback data
+            data_parts = call.data.split(':', 1)
+            if len(data_parts) != 2:
+                return
+            
+            format_type, url = data_parts
+            audio_only = format_type == 'audio'
+            
+            # Answer the callback query
+            self.bot.answer_callback_query(call.id)
+            
+            # Delete the selection message
+            try:
+                self.bot.delete_message(call.message.chat.id, call.message.message_id)
+            except:
+                pass
+            
+            # Start download
+            self._download_video(call.message, url, audio_only)
+            
+        except Exception as e:
+            logger.error(f"Error handling download callback: {e}")
+    
+    def _process_broadcast(self, message):
+        """Process broadcast message"""
+        user_id = message.from_user.id
+        broadcast_text = message.text
+        
+        # Remove from waiting list
+        if user_id in self.waiting_for_broadcast:
+            del self.waiting_for_broadcast[user_id]
+        
+        self._send_broadcast(message, broadcast_text)
+    
+    def _send_broadcast(self, message, broadcast_text):
+        """Send broadcast to all users"""
         sent_count = 0
         failed_count = 0
         
