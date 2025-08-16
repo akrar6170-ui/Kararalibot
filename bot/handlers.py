@@ -192,9 +192,9 @@ class BotHandlers:
         downloading_msg = None
         file_path = None
         try:
-            # Send downloading message
+            # Send downloading message - use send_message instead of reply_to to avoid issues
             msg_key = 'downloading_audio' if audio_only else 'downloading'
-            downloading_msg = self.bot.reply_to(message, Config.MESSAGES[msg_key][user_lang])
+            downloading_msg = self.bot.send_message(message.chat.id, Config.MESSAGES[msg_key][user_lang])
             
             # Send typing action
             self.bot.send_chat_action(message.chat.id, 'typing')
@@ -253,9 +253,12 @@ class BotHandlers:
                     )
             
             # Delete the downloading message and send success message
-            self.bot.delete_message(message.chat.id, downloading_msg.message_id)
+            try:
+                self.bot.delete_message(message.chat.id, downloading_msg.message_id)
+            except:
+                pass
             success_msg_key = 'success_audio' if audio_only else 'success'
-            self.bot.reply_to(message, Config.MESSAGES[success_msg_key][user_lang])
+            self.bot.send_message(message.chat.id, Config.MESSAGES[success_msg_key][user_lang])
             
             # Update stats
             self.stats['users'].add(user_id)
@@ -276,9 +279,9 @@ class BotHandlers:
                         downloading_msg.message_id
                     )
                 else:
-                    self.bot.reply_to(message, Config.MESSAGES['error_upload_failed'][user_lang])
+                    self.bot.send_message(message.chat.id, Config.MESSAGES['error_upload_failed'][user_lang])
             except:
-                self.bot.reply_to(message, Config.MESSAGES['error_upload_failed'][user_lang])
+                self.bot.send_message(message.chat.id, Config.MESSAGES['error_upload_failed'][user_lang])
         
         finally:
             # Cleanup downloaded file
@@ -824,14 +827,23 @@ class BotHandlers:
             # Answer the callback query
             self.bot.answer_callback_query(call.id)
             
+            # Create a new message object for download instead of using the callback message
+            import types as python_types
+            
+            # Create a mock message object that won't cause issues
+            mock_message = python_types.SimpleNamespace()
+            mock_message.chat = call.message.chat
+            mock_message.from_user = call.from_user
+            mock_message.message_id = call.message.message_id
+            
             # Delete the selection message
             try:
                 self.bot.delete_message(call.message.chat.id, call.message.message_id)
             except:
                 pass
             
-            # Start download
-            self._download_video(call.message, url, audio_only)
+            # Start download with mock message
+            self._download_video(mock_message, url, audio_only)
             
         except Exception as e:
             logger.error(f"Error handling download callback: {e}")
