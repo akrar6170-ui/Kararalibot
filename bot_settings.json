@@ -1,8 +1,8 @@
 {
-  "required_channel": "@Qurna",
-  "required_channel_name": "قناة المطور",
+  "required_channel": "@TreeAdam",
+  "required_channel_name": "Tree Adam Channel",
   "maintenance_mode": false,
-  "subscription_required": false,
+  "subscription_required": true,
   "bot_status": "online",
   "max_file_size": 52428800,
   "custom_messages": {}
