@@ -26,7 +26,7 @@ class Config:
     MESSAGES = {
         'start': {
             'en': "🎬 Welcome to Video Downloader Bot!\n\nSend me a video URL from YouTube, Instagram, TikTok, or Twitter and I'll download it for you.\n\nUse /help for more information.",
-            'ar': "🎬 أهلاً بك في بوت تحميل الفيديو!\n\nأرسل لي رابط فيديو من يوتيوب، إنستغرام، تيك توك، أو تويتر وسأقوم بتحميله لك.\n\nاستخدم /help للمزيد من المعلومات."
+            'ar': "🎬 أهلاً بك في بوت تحميل الفيديو!\n\nأرسل لي رابط فيديو من يوتيوب، إنستغرام، تيك توك، أو تويتر وسأقوم بتحميله لك.\n\nالمطور @Qurna"
         },
         'help': {
             'en': "🤖 Video Downloader Bot Help\n\n📋 Available Commands:\n/start - Start the bot\n/help - Show this help message\n/download <URL> - Download video from URL\n\n📱 Supported Platforms:\n• YouTube\n• Instagram\n• TikTok\n• Twitter/X\n\n💡 Just send me a video URL and I'll handle the rest!",
