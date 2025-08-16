@@ -1,0 +1,2 @@
+# This file ensures the temp directory is created in git repositories
+# The temp directory is used for storing downloaded videos temporarily
