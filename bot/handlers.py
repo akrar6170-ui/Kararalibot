@@ -36,11 +36,20 @@ class BotHandlers:
         self.waiting_for_message_edit = {}
         # Use dynamic settings
         self.bot_settings = bot_settings
+        # Anti-spam protection
+        self.last_processed = {}  # Track last processed message/callback time
     
     def start_command(self, message):
         """Handle /start command"""
         user_id = message.from_user.id
         user_lang = get_user_language(message.from_user)
+        
+        # Anti-spam protection
+        current_time = time.time()
+        last_time = self.last_processed.get(f"start_{user_id}", 0)
+        if current_time - last_time < 2:  # Prevent duplicate starts within 2 seconds
+            return
+        self.last_processed[f"start_{user_id}"] = current_time
         
         # Check maintenance mode
         if self.bot_settings.get('maintenance_mode', False) and user_id != Config.ADMIN_USER_ID:
@@ -300,6 +309,14 @@ class BotHandlers:
             user_id = call.from_user.id
             user_lang = get_user_language(call.from_user)
             
+            # Anti-spam protection
+            current_time = time.time()
+            last_time = self.last_processed.get(f"callback_{user_id}_{call.data}", 0)
+            if current_time - last_time < 1:  # Prevent duplicate calls within 1 second
+                self.bot.answer_callback_query(call.id)
+                return
+            self.last_processed[f"callback_{user_id}_{call.data}"] = current_time
+            
             # Handle different callback types
             if call.data.startswith('video:') or call.data.startswith('audio:'):
                 self._handle_download_callback(call)
@@ -390,15 +407,19 @@ class BotHandlers:
                 return True
             
             # Check with Telegram API
+            required_channel = self.bot_settings.get('required_channel', Config.REQUIRED_CHANNEL)
             try:
-                required_channel = self.bot_settings.get('required_channel', Config.REQUIRED_CHANNEL)
                 member = self.bot.get_chat_member(required_channel, user_id)
                 if member.status in ['member', 'administrator', 'creator']:
                     self.subscribed_users.add(user_id)
                     return True
             except Exception as e:
                 logger.error(f"Error checking subscription for {user_id}: {e}")
-                # If we can't check, allow access (avoid blocking users due to API issues)
+                # If channel doesn't exist or API error, disable subscription check temporarily
+                if "chat not found" in str(e).lower():
+                    logger.warning(f"Channel {required_channel} not found, allowing access")
+                    return True
+                # For other errors, allow access to avoid blocking users
                 return True
                 
             return False
